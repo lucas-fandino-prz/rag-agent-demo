@@ -19,7 +19,7 @@ L'agent repose sur **trois briques principales** :
 flowchart TB
     NAV["<b>NAVIGATEUR</b><br/><i>chatbot.html</i><br/>Vanilla JS · audio · photos"]
 
-    VUE["<b>VUE DJANGO</b><br/><i>views/chatbot.py</i><br/>HTTP · session · streaming NDJSON"]
+    VUE["<b>VUE DJANGO</b><br/><i>views/chatbot.py</i><br/>HTTP · session · streaming de NDJSON"]
 
     WHISPER["<b>WHISPER</b><br/><i>Faster-Whisper — STT local</i><br/>Prétraitement indépendant<br/>(sémaphore · lazy-loading)"]
 
@@ -33,7 +33,7 @@ flowchart TB
 
     OPENAI["<b>OpenAI API</b><br/>gpt-4o / gpt-4o-mini<br/>function calling · streaming"]
 
-    TOOLS["<b>CATALOGUE D'OUTILS</b><br/><i>services/chatbot_tools.py</i><br/>~129 outils · 12 catégories<br/>(chantiers, clients, devis, EDC, factures/trésorerie,<br/>personnel/RH, planning, fournitures/matériel,<br/>prestations/prix, saisie heures, notes/tâches, config)<br/>Filtrées par rôle (RBAC)<br/>→ ORM Django / PostgreSQL"]
+    TOOLS["<b>CATALOGUE D'OUTILS</b><br/><i>services/chatbot_tools.py</i><br/>~129 outils · 12 catégories<br/>(chantiers, clients, devis, EDC, factures, RH...)<br/>Filtrées par rôle (RBAC)<br/>→ ORM Django / PostgreSQL"]
 
     RAG["<b>RAG ENGINE</b> — <i>services/RAG_engine.py</i><br/>1. Extraction · Docling (PDF, DOCX, XLSX, CSV, TXT, MD)<br/>2. Chunking hybride structurel (~400 tokens)<br/>3. Embeddings MiniLM-L12-v2 multilingue<br/>4. Vector store ChromaDB · filtre métadonnée societe_id<br/>5. Retrieval bi-encoder top-30 + filtre tenant strict<br/>6. Re-rank BAAI/bge-reranker-v2-m3 → top-5<br/>7. Synthèse gpt-4o-mini · prompt « sources seulement »"]
 
@@ -70,7 +70,6 @@ flowchart TB
     class MR routing
     class OPENAI external
     class TOOLS,RAG ai
-```
 
 **Pipeline** : Audio → Whisper (STT) → texte → Vue Django → Orchestrateur (↔ Historique, ↔ Router d'intention) → Model Routing → OpenAI ⇄ Outils / RAG (boucle tool-call) → Streaming → Navigateur
 
