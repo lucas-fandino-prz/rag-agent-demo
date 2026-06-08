@@ -1,0 +1,59 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+
+# === Virtual env ===
+env/
+venv/
+.venv/
+ENV/
+
+# === Secrets ===
+.env
+.env.local
+*.pem
+*.key
+
+# === Django ===
+*.log
+db.sqlite3
+db.sqlite3-journal
+local_settings.py
+
+# === ChromaDB (base vectorielle locale) ===
+db_local_chroma/
+chroma.sqlite3
+*.parquet
+
+# === Données réelles (à NE JAMAIS commit) ===
+data/*.pdf
+data/*.jsonl
+!data/golden_dataset_exemple.jsonl
+data/rag_documents/
+media/
+
+# === Résultats d'évaluation RAGAS ===
+tests/rag/results/
+tests/rag/golden_dataset.jsonl
+tests/rag/golden_dataset_*.jsonl
+
+# === IDE / OS ===
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# === Modèles ML téléchargés ===
+.cache/
+models/
+*.bin
+*.safetensors

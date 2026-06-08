@@ -1,0 +1,1673 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Assistant{% endblock %}
+
+{% block content %}
+
+<style>
+    /* --- Layout page entière --- */
+    .chatbot-page {
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 80px);
+        max-width: 900px;
+        margin: 0 auto;
+    }
+
+    /* --- Header du chat --- */
+    .chatbot-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 1rem 1.5rem;
+        background: var(--light-purple, #5852F2);
+        color: #fff;
+        border-radius: 1rem 1rem 0 0;
+    }
+    .chatbot-header h5 {
+        margin: 0;
+        font-weight: 600;
+    }
+    .chatbot-header .btn-reset {
+        background: rgba(255,255,255,0.15);
+        border: none;
+        color: #fff;
+        padding: 0.4rem 0.8rem;
+        border-radius: 0.5rem;
+        font-size: 0.8rem;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    .chatbot-header .btn-reset:hover {
+        background: rgba(255,255,255,0.3);
+    }
+
+    /* --- Zone des messages (scrollable, prend tout l'espace) --- */
+    .chatbot-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        background: var(--bg-card, #fff);
+        box-shadow: 0 2px 16px rgba(0,0,0,0.06);
+        border-radius: 0 0 1rem 1rem;
+    }
+
+    /* --- Bulle de message --- */
+    .chat-bubble {
+        max-width: 80%;
+        padding: 0.75rem 1rem;
+        border-radius: 1rem;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        word-wrap: break-word;
+        white-space: pre-wrap;
+    }
+
+    .chat-bubble.user {
+        align-self: flex-end;
+        background: var(--light-purple, #5852F2);
+        color: #fff;
+        border-bottom-right-radius: 0.25rem;
+    }
+
+    .chat-bubble.assistant {
+        align-self: flex-start;
+        background: var(--bg-secondary, #f1f3f5);
+        color: var(--text-primary, #212529);
+        border-bottom-left-radius: 0.25rem;
+    }
+    [data-theme="dark"] .chat-bubble.assistant {
+        background: #2d3748;
+        color: #e2e8f0;
+    }
+    [data-theme="dark"] .chat-bubble.loading {
+        background: #2d3748;
+        color: #a0aec0;
+    }
+
+    .chat-bubble.loading {
+        align-self: flex-start;
+        background: var(--bg-secondary, #f1f3f5);
+        color: #999;
+        font-style: italic;
+    }
+    .dot-animation::after {
+        content: '';
+        animation: dots 1.5s steps(4, end) infinite;
+    }
+    @keyframes dots {
+        0%   { content: ''; }
+        25%  { content: '.'; }
+        50%  { content: '..'; }
+        75%  { content: '...'; }
+    }
+
+    /* Message d'accueil */
+    .welcome-message {
+        text-align: center;
+        color: #999;
+        padding: 2rem 1rem;
+        margin: auto 0;
+    }
+    .welcome-message i {
+        font-size: 3rem;
+        color: var(--light-purple, #5852F2);
+        opacity: 0.5;
+        display: block;
+        margin-bottom: 1rem;
+    }
+
+    /* --- Zone de saisie détachée en bas --- */
+
+    #file-preview-container {
+    padding: 6px 10px 2px 10px;
+    background: transparent;
+}
+
+.file-card {
+    display: inline-flex;
+    align-items: center;
+    background: #f0f2f5; /* Gris clair */
+    border-radius: 12px;
+    padding: 8px 12px;
+    gap: 15px;
+    border: 1px solid #e0e0e0;
+    min-width: 180px;
+}
+
+.file-info span {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #3c4043;
+}
+
+.file-type-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+}
+
+.file-type-row span {
+    font-size: 0.75rem;
+    color: #70757a;
+    font-weight: bold;
+}
+
+#remove-file {
+    background: #e0e0e0;
+    border: none;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+#remove-file:hover {
+    background: #d0d0d0;
+}
+
+[data-theme="dark"] .file-card {
+    background: #2d3748;
+    border-color: #4a5568;
+}
+[data-theme="dark"] .file-info span {
+    color: #e2e8f0;
+}
+[data-theme="dark"] .file-type-row span {
+    color: #a0aec0;
+}
+[data-theme="dark"] #remove-file {
+    background: #4a5568;
+    color: #e2e8f0;
+}
+[data-theme="dark"] #remove-file:hover {
+    background: #5a6578;
+}
+    .chatbot-input-wrapper {
+        display: flex;
+        align-items: center;
+        padding: 10px 0;
+    }
+
+    .chatbot-input {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        background: var(--bg-card, #fff);
+        border: 1px solid #dee2e6;
+        border-radius: 26px;
+        padding: 10px 10px;
+        box-shadow: 0 -2px 12px rgba(0,0,0,0.06);
+        transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .chatbot-input:focus-within {
+        border-color: #5852F2;
+        box-shadow: 0 -2px 12px rgba(0,0,0,0.06), 0 0 0 3px rgba(88, 82, 242, 0.15);
+    }
+
+    [data-theme="dark"] .chatbot-input {
+        background: #252a3a;
+        border-color: rgba(88, 82, 242, 0.35);
+        box-shadow: 0 -2px 12px rgba(0,0,0,0.2);
+    }
+    [data-theme="dark"] .chatbot-input:focus-within {
+        background: #313745;
+    }
+
+    #chat-input {
+        flex: 1;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+        color: var(--text-primary, #212529);
+        padding: 8px 8px 8px 20px;
+        resize: none;
+        font-family: inherit;
+        font-size: 1rem;
+    }
+    [data-theme="dark"] #chat-input {
+        color: #fff;
+    }
+
+    /* --- Suggestions --- */
+    .suggestions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        justify-content: center;
+        margin-top: 1rem;
+    }
+    .suggestions button {
+        background: var(--bg-secondary, #f1f3f5);
+        border: 1px solid var(--border-color, #dee2e6);
+        border-radius: 2rem;
+        padding: 0.4rem 1rem;
+        font-size: 0.8rem;
+        cursor: pointer;
+        transition: all 0.2s;
+        color: var(--text-primary, #495057);
+    }
+    [data-theme="dark"] .suggestions button {
+        background: #2d3748;
+        border-color: #4a5568;
+        color: #e2e8f0;
+    }
+    .suggestions button:hover {
+        background: var(--light-purple, #5852F2);
+        color: #fff;
+        border-color: var(--light-purple, #5852F2);
+    }
+
+    /* --- Bouton principal (micro / envoi) --- */
+    #btn-main-action {
+        background: #000;
+        color: white;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        flex-shrink: 0;
+        margin-right: 4px;
+    }
+
+    #btn-main-action .icon-send {
+        display: none;
+        font-size: 1.8rem;
+    }
+
+    #btn-main-action .icon-mic {
+        font-size: 1.2rem;
+    }
+
+    /* Mode micro : hover violet */
+    #btn-main-action.mode-mic:hover {
+        background: var(--light-purple, #5852F2);
+        color: #fff;
+    }
+
+    [data-theme="dark"] #btn-main-action.mode-mic:hover {
+        background: var(--light-purple, #5852F2);
+        color: #fff;
+    }
+
+    /* Mode envoi : fond violet, permutation d'icônes */
+    #btn-main-action.mode-send {
+        background: var(--light-purple, #5852F2);
+    }
+
+    #btn-main-action.mode-send .icon-mic {
+        display: none;
+    }
+
+    #btn-main-action.mode-send .icon-send {
+        display: block;
+    }
+
+    /* Icône stop masquée par défaut */
+    #btn-main-action .icon-stop {
+        display: none;
+        font-size: 1.1rem;
+        color: #fff;
+        line-height: 1;
+    }
+
+    /* Mode recording : fond rouge, carré stop visible, micro masqué */
+    #btn-main-action.mode-recording {
+        background: #e74c3c;
+        animation: pulse 1s infinite;
+        border-radius: 10px;
+    }
+    #btn-main-action.mode-recording .icon-mic {
+        display: none;
+    }
+    #btn-main-action.mode-recording .icon-send {
+        display: none;
+    }
+    #btn-main-action.mode-recording .icon-stop {
+        display: block;
+    }
+    #btn-main-action.mode-recording:hover {
+        background: #c0392b;
+    }
+
+    #btn-main-action:hover {
+        transform: scale(1.08);
+    }
+
+    #btn-main-action:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+    }
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+
+    [data-theme="dark"] #btn-main-action {
+        background: #e2e8f0;
+        color: #1a202c;
+    }
+
+    [data-theme="dark"] #btn-main-action.mode-send {
+        background: var(--light-purple, #5852F2);
+        color: white;
+    }
+
+    #btn-upload {
+        background: transparent;
+        border: none;
+        color: #999;
+        font-size: 1.25rem;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        margin-left: 4px;
+        transition: color 0.2s, background-color 0.2s;
+    }
+    #btn-upload:hover {
+        color: var(--light-purple, #5852F2);
+        background-color: rgba(0, 0, 0, 0.05);
+    }
+    [data-theme="dark"] #btn-upload {
+        color: #a0aec0;
+    }
+    [data-theme="dark"] #btn-upload:hover {
+        color: #5852F2;
+        background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    /* --- Menu déroulant du bouton + (joindre fichier / prendre photo) --- */
+    .upload-menu-wrapper {
+        position: relative;
+        flex-shrink: 0;
+    }
+    .upload-menu {
+        position: absolute;
+        bottom: calc(100% + 8px);
+        left: 0;
+        background: var(--bg-card, #fff);
+        border: 1px solid var(--border-color, #dee2e6);
+        border-radius: 12px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 200px;
+        z-index: 50;
+    }
+    .upload-menu[hidden] { display: none; }
+    .upload-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        background: transparent;
+        border: none;
+        border-radius: 8px;
+        font-size: 0.9rem;
+        color: var(--text-primary, #212529);
+        cursor: pointer;
+        text-align: left;
+        transition: background-color 0.15s;
+    }
+    .upload-menu-item:hover {
+        background-color: rgba(88, 82, 242, 0.1);
+        color: var(--light-purple, #5852F2);
+    }
+    .upload-menu-item i {
+        font-size: 1.1rem;
+        width: 20px;
+        text-align: center;
+    }
+    [data-theme="dark"] .upload-menu {
+        background: #252a3a;
+        border-color: rgba(88, 82, 242, 0.35);
+    }
+    [data-theme="dark"] .upload-menu-item {
+        color: #e2e8f0;
+    }
+    [data-theme="dark"] .upload-menu-item:hover {
+        background-color: rgba(88, 82, 242, 0.2);
+    }
+
+    /* --- Miniatures de photos en attente --- */
+    #photo-preview-container {
+        padding: 6px 10px 2px 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .photo-thumb {
+        position: relative;
+        width: 56px;
+        height: 56px;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #e0e0e0;
+        background: #f0f2f5;
+    }
+    .photo-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+    .photo-thumb.uploading::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: rgba(255, 255, 255, 0.6);
+        backdrop-filter: blur(1px);
+    }
+    .photo-thumb .photo-remove {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        background: rgba(0, 0, 0, 0.65);
+        color: #fff;
+        border: none;
+        border-radius: 50%;
+        width: 18px;
+        height: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 11px;
+        line-height: 1;
+        padding: 0;
+    }
+    .photo-thumb .photo-remove:hover {
+        background: rgba(0, 0, 0, 0.85);
+    }
+    [data-theme="dark"] .photo-thumb {
+        background: #2d3748;
+        border-color: #4a5568;
+    }
+
+    /* --- Modale de capture caméra (desktop) --- */
+    #camera-modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.75);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 1050;
+        padding: 1rem;
+    }
+    #camera-modal.open {
+        display: flex;
+    }
+    .camera-modal-content {
+        background: var(--bg-card, #fff);
+        border-radius: 16px;
+        padding: 1rem;
+        max-width: 720px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    }
+    [data-theme="dark"] .camera-modal-content {
+        background: #252a3a;
+    }
+    .camera-modal-content video {
+        width: 100%;
+        max-height: 60vh;
+        background: #000;
+        border-radius: 12px;
+        display: block;
+    }
+    .camera-modal-actions {
+        display: flex;
+        gap: 0.5rem;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+    }
+    .camera-modal-actions button {
+        border: none;
+        border-radius: 10px;
+        padding: 0.55rem 1.1rem;
+        font-size: 0.9rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        transition: background-color 0.15s, transform 0.1s;
+    }
+    .camera-modal-actions button:hover {
+        transform: translateY(-1px);
+    }
+    #camera-cancel {
+        background: var(--bg-secondary, #f1f3f5);
+        color: var(--text-primary, #212529);
+    }
+    [data-theme="dark"] #camera-cancel {
+        background: #2d3748;
+        color: #e2e8f0;
+    }
+    #camera-switch {
+        background: var(--bg-secondary, #f1f3f5);
+        color: var(--text-primary, #212529);
+    }
+    [data-theme="dark"] #camera-switch {
+        background: #2d3748;
+        color: #e2e8f0;
+    }
+    #camera-capture {
+        background: var(--light-purple, #5852F2);
+        color: #fff;
+    }
+    #camera-capture:hover {
+        background: #4640d4;
+    }
+    .camera-error {
+        color: #e74c3c;
+        font-size: 0.85rem;
+        padding: 0.5rem;
+        text-align: center;
+    }
+    /* Mode stop (requête en cours) : fond rouge + carré stop blanc, comme mode-recording mais sans pulse */
+    #btn-main-action.mode-stop {
+        background: #e74c3c;
+        border-radius: 10px;
+    }
+    #btn-main-action.mode-stop:hover {
+        background: #c0392b;
+    }
+    #btn-main-action.mode-stop .icon-mic,
+    #btn-main-action.mode-stop .icon-send {
+        display: none !important;
+    }
+    #btn-main-action.mode-stop .icon-stop {
+        display: block !important;
+    }
+    [data-theme="dark"] #btn-main-action.mode-stop {
+        background: #e74c3c;
+    }
+    /* Conteneur du bouton */
+.tooltip-container {
+    position: relative;
+}
+
+/* La bulle qui apparaît */
+.tooltip-container::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-4px);
+
+    background-color: var(--bg-secondary, #f1f3f5);
+    color: var(--text-primary, #212529);
+    border: 1px solid var(--border-color, #dee2e6);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.2s ease;
+    pointer-events: none;
+}
+[data-theme="dark"] .tooltip-container::after {
+    background-color: #2d3748;
+    color: #e2e8f0;
+    border-color: #4a5568;
+}
+
+/* La petite flèche au-dessus de la bulle */
+.tooltip-container::before {
+    content: "";
+    position: absolute;
+    top: calc(100% - 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-bottom-color: var(--bg-secondary, #f1f3f5);
+
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.2s ease;
+}
+[data-theme="dark"] .tooltip-container::before {
+    border-bottom-color: #2d3748;
+}
+
+/* Affichage au survol */
+.tooltip-container:hover::after,
+.tooltip-container:hover::before {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
+</style>
+
+{% csrf_token %}
+<div class="chatbot-page">
+
+    {# --- Header --- #}
+    <div class="chatbot-header">
+        <h5><i class="bi bi-chat-dots me-2"></i>Assistant</h5>
+        <button class="btn-reset" id="btn-reset" title="Nouvelle conversation">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Nouveau chat
+        </button>
+    </div>
+
+    {# --- Zone des messages (détachée de l'input) --- #}
+    <div class="chatbot-messages" id="chatbot-messages">
+        <div class="welcome-message" id="welcome-msg">
+            <i class="bi bi-robot"></i>
+            <p><strong>Bonjour {{ request.user.first_name|default:"" }} !</strong></p>
+            <p>Je suis votre assistant. Posez-moi une question sur vos chantiers, clients, devis, factures...</p>
+
+            <div class="suggestions">
+
+                {# Ouvrier : saisie heures uniquement #}
+                {% if user.role == 'ouvrier' %}
+                    <button onclick="envoyerSuggestion(this)">Saisir mes heures</button>
+                    <button onclick="envoyerSuggestion(this)">Mes heures ce mois-ci</button>
+                    <button onclick="envoyerSuggestion(this)">Mes chantiers affectés</button>
+
+                {# Chef d'équipe : gère son équipe, pas de prix #}
+                {% elif user.role == 'chef' %}
+                    <button onclick="envoyerSuggestion(this)">Ma composition d'équipe</button>
+                    <button onclick="envoyerSuggestion(this)">Saisir les heures de mon équipe</button>
+                    <button onclick="envoyerSuggestion(this)">Notes des chantiers en cours</button>
+
+                {# Conducteur de chantier : encadrement terrain, pas d'archives #}
+                {% elif user.role == 'conducteur' %}
+                    <button onclick="envoyerSuggestion(this)">Chantiers en cours</button>
+                    <button onclick="envoyerSuggestion(this)">Planning des équipes</button>
+                    <button onclick="envoyerSuggestion(this)">Stocks à surveiller</button>
+                    <button onclick="envoyerSuggestion(this)">Notes récentes des chantiers</button>
+
+                {# Gestionnaire : admin complet #}
+                {% elif user.role == 'gestionnaire' %}
+                    <button onclick="envoyerSuggestion(this)">Mes chantiers en cours</button>
+                    <button onclick="envoyerSuggestion(this)">Factures en retard</button>
+                    <button onclick="envoyerSuggestion(this)">Devis à relancer</button>
+                    <button onclick="envoyerSuggestion(this)">Statistiques devis</button>
+                    <button onclick="envoyerSuggestion(this)">Études obsolètes</button>
+                    <button onclick="envoyerSuggestion(this)">TVA à prévoir</button>
+                    <button onclick="envoyerSuggestion(this)">Bilan financier</button>
+
+                {# Fallback : rôle non défini ou inattendu #}
+                {% else %}
+                    <button onclick="envoyerSuggestion(this)">Mes chantiers en cours</button>
+                    <button onclick="envoyerSuggestion(this)">Que peux-tu faire ?</button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# --- Zone de saisie détachée --- #}
+
+    <div class="chatbot-input-wrapper">
+        <input type="file" id="file-input" style="display: none;"
+               accept=".pdf, .docx, .xlsx, .csv, .txt, .md" onchange="handleFileUpload(this)">
+        <input type="file" id="photo-input" style="display: none;"
+               accept="image/*" capture="environment" onchange="handlePhotoUpload(this)">
+        <div class="chatbot-input">
+            <div id="photo-preview-container" style="display: none;"></div>
+            <div id="file-preview-container" style="display: none;">
+                <div class="file-card">
+                    <div class="file-info">
+                        <span id="file-name"></span>
+                        <div class="file-type-row">
+                            <i id="file-icon" class="bi bi-file-earmark"></i>
+                            <span id="file-type-label"></span>
+                        </div>
+                    </div>
+                    <button id="remove-file" onclick="cancelFileUpload()">
+                        <i class="bi bi-x"></i>
+                    </button>
+                </div>
+            </div>
+            <div style="display: flex; align-items: center; flex: 1; min-width: 0;">
+                <div class="upload-menu-wrapper">
+                    <button type="button" id="btn-upload" class="tooltip-container" data-tooltip="Ajouter" onclick="toggleUploadMenu(event)">
+                        <i class="bi bi-plus-lg"></i>
+                    </button>
+                    <div id="upload-menu" class="upload-menu" hidden>
+                        <button type="button" class="upload-menu-item" onclick="ouvrirSelecteurFichier()">
+                            <i class="bi bi-file-earmark-arrow-up"></i>
+                            <span>Joindre un fichier</span>
+                        </button>
+                        <button type="button" class="upload-menu-item" onclick="ouvrirSelecteurPhoto()">
+                            <i class="bi bi-camera-fill"></i>
+                            <span>Prendre une photo</span>
+                        </button>
+                    </div>
+                </div>
+                <textarea
+                       id="chat-input"
+                       placeholder="Poser une question"
+                       autocomplete="off"
+                       rows="1"
+                       maxlength="1000"></textarea>
+                <button id="btn-main-action" class="tooltip-container mode-mic" data-tooltip="Utiliser micro">
+                    <i class="bi bi-mic-fill icon-mic"></i>
+                    <i class="bi bi-arrow-up-short icon-send"></i>
+                    <i class="bi bi-stop-fill icon-stop"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# --- Modale de capture caméra (desktop) --- #}
+<div id="camera-modal" role="dialog" aria-modal="true" aria-label="Prendre une photo">
+    <div class="camera-modal-content">
+        <video id="camera-video" autoplay playsinline muted></video>
+        <div id="camera-error" class="camera-error" hidden></div>
+        <div class="camera-modal-actions">
+            <button type="button" id="camera-switch" title="Changer de caméra" hidden>
+                <i class="bi bi-arrow-repeat"></i> Changer de caméra
+            </button>
+            <button type="button" id="camera-cancel">
+                <i class="bi bi-x-lg"></i> Annuler
+            </button>
+            <button type="button" id="camera-capture">
+                <i class="bi bi-camera-fill"></i> Capturer
+            </button>
+        </div>
+    </div>
+</div>
+
+
+<script>
+// ================================================================
+// JAVASCRIPT DU CHATBOT
+//
+// Ce script gère :
+// 1. L'envoi des messages en AJAX (fetch POST)
+// 2. L'affichage des bulles (utilisateur + assistant)
+// 3. L'indicateur de chargement
+// 4. Le reset de conversation
+// 5. Les suggestions rapides
+// ================================================================
+
+// --- CSRF TOKEN ---
+// Django exige un token CSRF pour les requêtes POST.
+// On le lit depuis le champ caché généré par {% csrf_token %}.
+const CSRF_TOKEN = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+const messagesDiv = document.getElementById('chatbot-messages');
+const inputField = document.getElementById('chat-input');
+const btnMain = document.getElementById('btn-main-action');
+const welcomeMsg = document.getElementById('welcome-msg');
+
+
+// --- AJOUTER UNE BULLE ---
+// role = "user" ou "assistant"
+function formaterTexte(texte) {
+    // Échappe le HTML pour éviter les injections XSS
+    const div = document.createElement('div');
+    div.textContent = texte;
+    let safe = div.innerHTML;
+    // Transforme **texte** et [texte] en <strong>texte</strong>
+    safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    safe = safe.replace(/\[([^\]]+)\]/g, '<strong>$1</strong>');
+    return safe;
+}
+
+function ajouterBulle(texte, role) {
+    // Masquer le message d'accueil dès le premier message
+    if (welcomeMsg) welcomeMsg.style.display = 'none';
+
+    const bulle = document.createElement('div');
+    bulle.className = `chat-bubble ${role}`;
+    if (role === 'assistant') {
+        bulle.innerHTML = formaterTexte(texte);
+    } else {
+        bulle.textContent = texte;
+    }
+    messagesDiv.appendChild(bulle);
+
+    // Scroll automatique vers le bas
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    return bulle;
+}
+
+
+// --- INDICATEUR DE CHARGEMENT CONTEXTUEL ---
+// Le texte évolue dans le temps pour donner un sentiment de progression.
+
+let loadingTimeouts = [];
+
+// Phases successives affichées si la requête traîne (en ms).
+const LOADER_PHASES = [
+    { delay: 3500,  text: "Analyse des résultats" },
+    { delay: 8000,  text: "Génération de la réponse" },
+    { delay: 15000, text: "Encore quelques instants" },
+];
+
+// Devine le 1er message à afficher d'après le texte ou la présence d'un fichier.
+function detecterPhaseInitiale(texte, hasFile) {
+    if (hasFile) return "Lecture de ton fichier";
+    const t = (texte || '').toLowerCase();
+    if (/chantier/.test(t))                                                  return "Recherche dans tes chantiers";
+    if (/client/.test(t))                                                    return "Recherche dans tes clients";
+    if (/devis/.test(t))                                                     return "Recherche dans tes devis";
+    if (/facture|tva|bilan|finan|paiement|impay|avoir/.test(t))              return "Analyse de tes données financières";
+    if (/heure|pointage|saisie/.test(t))                                     return "Calcul des heures saisies";
+    if (/équipe|equipe|personnel|employé|employe|chef|ouvrier|conducteur/.test(t)) return "Recherche dans ton personnel";
+    if (/prestation|étude|etude|edc|coût|cout|marge/.test(t))                return "Analyse des prestations";
+    if (/matériau|materiau|matériel|materiel|fourniture|stock|prix/.test(t)) return "Consultation de ta base de prix";
+    if (/cré|ajout|nouveau|nouvelle/.test(t))                                return "Préparation de la création";
+    if (/modif|chang|mettre à jour|met à jour/.test(t))                      return "Préparation de la modification";
+    if (/supprim|efface|retir/.test(t))                                      return "Préparation de la suppression";
+    return "L'assistant réfléchit";
+}
+
+function ajouterLoading(initialText = "L'assistant réfléchit") {
+    // Sécurité : annule d'éventuelles phases programmées d'un loading précédent
+    loadingTimeouts.forEach(id => clearTimeout(id));
+    loadingTimeouts = [];
+
+    const bulle = document.createElement('div');
+    bulle.className = 'chat-bubble loading';
+    bulle.id = 'loading-bubble';
+    bulle.innerHTML = '<span id="loading-text"></span><span class="dot-animation"></span>';
+    bulle.querySelector('#loading-text').textContent = initialText;
+    messagesDiv.appendChild(bulle);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+    // Programme les transitions de phase (annulables si la réponse arrive avant)
+    LOADER_PHASES.forEach(phase => {
+        const id = setTimeout(() => {
+            const el = document.getElementById('loading-text');
+            if (el) el.textContent = phase.text;
+        }, phase.delay);
+        loadingTimeouts.push(id);
+    });
+}
+
+function retirerLoading() {
+    loadingTimeouts.forEach(id => clearTimeout(id));
+    loadingTimeouts = [];
+    const el = document.getElementById('loading-bubble');
+    if (el) el.remove();
+}
+
+
+// --- DÉCLENCHER LE TÉLÉCHARGEMENT D'UN PDF ---
+function declencherDownload(download) {
+    if (!download || !download.url) return;
+    const a = document.createElement('a');
+    a.href = download.url;
+    a.download = download.filename || 'devis.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+}
+
+// --- ENVOYER UN MESSAGE ---
+// Flux :
+//   1. Si un PDF est joint, on l'upload+indexe d'abord via /chatbot/upload-pdf/.
+//      Si l'utilisateur n'a pas tapé de question, on s'arrête là (confirmation).
+//   2. Puis (si un texte est présent) on envoie le message au chatbot en
+//      streaming NDJSON via /chatbot/api-stream/ (token / done / auto_reset / error).
+async function envoyerMessage() {
+    // Empêche un double envoi tant qu'une requête est déjà en cours
+    if (currentAbortController) return;
+
+    let texte = inputField.value.trim();
+    const fichier = selectedFile;
+    const aPhotosEnAttente = pendingPhotos.size > 0;
+    if (!texte && !fichier && !aPhotosEnAttente) return;
+
+    // Photo(s) sans texte : on envoie un message implicite pour que le LLM
+    // (qui voit le rappel système des photos en attente) prenne la main et
+    // demande à quel chantier les rattacher. Sans ça, le backend rejette
+    // les messages vides.
+    if (!texte && !fichier && aPhotosEnAttente) {
+        const nb = pendingPhotos.size;
+        texte = nb > 1
+            ? `J'ai joint ${nb} photos.`
+            : "J'ai joint une photo.";
+    }
+
+    // Afficher le message utilisateur
+    if (texte) ajouterBulle(texte, 'user');
+    if (fichier) ajouterBulle(`📎 ${fichier.name}`, 'user');
+
+    inputField.value = '';
+    inputField.style.height = 'auto';
+
+    // Bascule en mode "stop" : le bouton devient un bouton d'annulation
+    btnMain.classList.remove('mode-send', 'mode-mic');
+    btnMain.classList.add('mode-stop');
+    btnMain.setAttribute('data-tooltip', 'Annuler');
+    btnMain.disabled = false;
+
+    ajouterLoading(detecterPhaseInitiale(texte, !!fichier));
+
+    // Permet d'annuler la requête HTTP via stopperRequete()
+    currentAbortController = new AbortController();
+    const signal = currentAbortController.signal;
+
+    cancelFileUpload();
+
+    try {
+        // === 1. Upload + indexation du PDF (si présent) ===
+        if (fichier) {
+            const fd = new FormData();
+            fd.append('file', fichier);
+            const uploadResp = await fetch("{% url 'chatbot_upload_pdf' %}", {
+                method: 'POST',
+                headers: { 'X-CSRFToken': CSRF_TOKEN },
+                body: fd,
+                signal,
+            });
+            const uploadData = await uploadResp.json().catch(() => ({}));
+            if (!uploadResp.ok || !uploadData.ok) {
+                retirerLoading();
+                ajouterBulle(uploadData.error || "Échec de l'indexation du PDF.", 'assistant');
+                return;
+            }
+            // Pas de question tapée → on confirme et on s'arrête
+            if (!texte) {
+                retirerLoading();
+                ajouterBulle(
+                    `Document « ${uploadData.nom_doc} » indexé. Pose-moi une question dessus.`,
+                    'assistant'
+                );
+                return;
+            }
+        }
+
+        // === 2. Message au chatbot (streaming NDJSON) ===
+        const response = await fetch("{% url 'chatbot_api_stream' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF_TOKEN,
+            },
+            body: JSON.stringify({ message: texte }),
+            signal,
+        });
+
+        const contentType = response.headers.get('Content-Type') || '';
+        if (!contentType.includes('ndjson')) {
+            // Erreur HTTP qui retourne du JSON (auto_reset, 500, etc.)
+            const data = await response.json();
+            retirerLoading();
+            if (data.type === 'auto_reset') {
+                ajouterBulle(data.message, 'assistant');
+            } else if (data.type === 'error' || data.error) {
+                ajouterBulle(data.message || data.error || "Erreur inattendue.", 'assistant');
+            } else if (data.response) {
+                ajouterBulle(data.response, 'assistant');
+                declencherDownload(data.download);
+            } else {
+                ajouterBulle("Réponse inattendue du serveur. Veuillez réessayer.", 'assistant');
+            }
+            if (data.pending_photos_ids !== undefined) {
+                synchroniserPhotosAttente(data.pending_photos_ids);
+            }
+            return;
+        }
+
+        // --- Lecture du stream NDJSON chunk par chunk ---
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let bulle = null;
+        let textComplet = '';
+        let download = null;
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            // decode({stream:true}) gère les caractères UTF-8 multi-bytes
+            // coupés entre 2 chunks (important pour les accents français).
+            buffer += decoder.decode(value, { stream: true });
+
+            // Framing NDJSON : on découpe par \n, la dernière ligne peut être incomplète.
+            const lignes = buffer.split('\n');
+            buffer = lignes.pop();
+
+            for (const ligne of lignes) {
+                if (!ligne.trim()) continue;
+
+                let event;
+                try {
+                    event = JSON.parse(ligne);
+                } catch (_) {
+                    continue;
+                }
+
+                if (event.type === 'token') {
+                    // Premier token : on retire le loader et on crée la bulle vide.
+                    if (!bulle) {
+                        retirerLoading();
+                        bulle = ajouterBulle('', 'assistant');
+                    }
+                    textComplet += event.content;
+                    bulle.innerHTML = formaterTexte(textComplet);
+                    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+                } else if (event.type === 'done') {
+                    if (event.download) download = event.download;
+                    if (event.pending_photos_ids !== undefined) {
+                        synchroniserPhotosAttente(event.pending_photos_ids);
+                    }
+                } else if (event.type === 'auto_reset') {
+                    retirerLoading();
+                    ajouterBulle(event.message, 'assistant');
+                } else if (event.type === 'error') {
+                    retirerLoading();
+                    ajouterBulle(event.message || "Erreur inattendue.", 'assistant');
+                }
+            }
+        }
+
+        // Si la stream s'est terminée sans aucun token, on retire le loader
+        // pour ne pas laisser une bulle "L'assistant réfléchit..." figée.
+        if (!bulle) retirerLoading();
+
+        // Téléchargement déclenché APRÈS la fin du streaming.
+        declencherDownload(download);
+    } catch (err) {
+        retirerLoading();
+        if (err.name !== 'AbortError') {
+            ajouterBulle("Erreur de connexion. Réessayez.", 'assistant');
+        }
+    } finally {
+        currentAbortController = null;
+        retirerLoading();
+        resetBouton();
+        inputField.focus();
+    }
+}
+
+
+// --- ENVOYER EN APPUYANT SUR ENTRÉE (Shift+Entrée = saut de ligne) ---
+inputField.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        envoyerMessage();
+    }
+});
+
+// --- BOUTON D'UPLOAD DES FICHIERS ---
+
+let selectedFile = null;
+
+const FILE_TYPE_MAP = {
+    'pdf':  { icon: 'bi-file-earmark-pdf',         label: 'PDF',  color: '#e74c3c' },
+    'doc':  { icon: 'bi-file-earmark-word',         label: 'DOC',  color: '#2b579a' },
+    'docx': { icon: 'bi-file-earmark-word',         label: 'DOCX', color: '#2b579a' },
+    'xls':  { icon: 'bi-file-earmark-excel',        label: 'XLS',  color: '#217346' },
+    'xlsx': { icon: 'bi-file-earmark-excel',        label: 'XLSX', color: '#217346' },
+    'csv':  { icon: 'bi-file-earmark-spreadsheet',  label: 'CSV',  color: '#217346' },
+    'txt':  { icon: 'bi-file-earmark-text',         label: 'TXT',  color: '#6c757d' },
+    'md':   { icon: 'bi-file-earmark-text',         label: 'MD',   color: '#6c757d' },
+};
+
+function handleFileUpload(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    selectedFile = file;
+
+    // Nom du fichier
+    document.getElementById('file-name').textContent = file.name;
+
+    // Icône et label dynamiques selon l'extension
+    const ext = file.name.split('.').pop().toLowerCase();
+    const meta = FILE_TYPE_MAP[ext] || { icon: 'bi-file-earmark', label: ext.toUpperCase(), color: '#6c757d' };
+
+    const iconEl = document.getElementById('file-icon');
+    iconEl.className = 'bi ' + meta.icon;
+    iconEl.style.color = meta.color;
+    iconEl.style.fontSize = '1rem';
+
+    document.getElementById('file-type-label').textContent = meta.label;
+
+    // Afficher le container et passer en mode envoi
+    document.getElementById('file-preview-container').style.display = 'block';
+    btnMain.classList.remove('mode-mic');
+    btnMain.classList.add('mode-send');
+}
+
+function cancelFileUpload() {
+    selectedFile = null;
+    document.getElementById('file-input').value = "";
+    document.getElementById('file-preview-container').style.display = 'none';
+
+    // Si une requête est en cours (mode-stop) ou un enregistrement audio (mode-recording),
+    // ne pas toucher à l'état du bouton — sinon mode-mic vient se superposer à mode-stop
+    // et le bouton "Annuler" ne s'affiche plus correctement.
+    if (btnMain.classList.contains('mode-stop') || btnMain.classList.contains('mode-recording')) {
+        return;
+    }
+
+    // Revenir en mode micro si le textarea est vide
+    rafraichirEtatBoutonPrincipal();
+}
+
+// --- MENU + (joindre fichier / prendre photo) ---
+const uploadMenu = document.getElementById('upload-menu');
+const photoPreviewContainer = document.getElementById('photo-preview-container');
+
+// Map photo_id (serveur) → DOM element. Sert à supprimer côté front et serveur.
+const pendingPhotos = new Map();
+
+function toggleUploadMenu(e) {
+    e.stopPropagation();
+    if (uploadMenu.hasAttribute('hidden')) {
+        uploadMenu.removeAttribute('hidden');
+    } else {
+        uploadMenu.setAttribute('hidden', '');
+    }
+}
+function closeUploadMenu() {
+    uploadMenu.setAttribute('hidden', '');
+}
+document.addEventListener('click', (e) => {
+    if (!uploadMenu.contains(e.target) && e.target.id !== 'btn-upload' && !e.target.closest('#btn-upload')) {
+        closeUploadMenu();
+    }
+});
+
+function ouvrirSelecteurFichier() {
+    closeUploadMenu();
+    document.getElementById('file-input').click();
+}
+// Sur mobile, l'attribut `capture` du <input type=file> ouvre l'app caméra native
+// (UX optimale). Sur desktop, cet attribut est ignoré et on retombe sur le
+// sélecteur de fichiers — on ouvre donc une modale qui utilise getUserMedia.
+function estMobile() {
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+function ouvrirSelecteurPhoto() {
+    closeUploadMenu();
+    if (estMobile()) {
+        document.getElementById('photo-input').click();
+    } else {
+        ouvrirCameraModal();
+    }
+}
+
+// --- MODALE CAMÉRA (desktop) ---
+const cameraModal = document.getElementById('camera-modal');
+const cameraVideo = document.getElementById('camera-video');
+const cameraError = document.getElementById('camera-error');
+const cameraSwitchBtn = document.getElementById('camera-switch');
+let cameraStream = null;
+let cameraFacingMode = 'environment'; // par défaut, caméra arrière si dispo
+
+async function ouvrirCameraModal() {
+    cameraError.hidden = true;
+    cameraError.textContent = '';
+    cameraSwitchBtn.hidden = true;
+    cameraModal.classList.add('open');
+    await demarrerCameraStream();
+}
+
+async function demarrerCameraStream() {
+    arreterCameraStream();
+    try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: cameraFacingMode },
+            audio: false,
+        });
+        cameraVideo.srcObject = cameraStream;
+        // Affiche le bouton « changer caméra » seulement s'il y a au moins 2 caméras
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cams = devices.filter(d => d.kind === 'videoinput');
+            cameraSwitchBtn.hidden = cams.length < 2;
+        } catch (_) { /* best-effort */ }
+    } catch (err) {
+        console.error("Erreur accès caméra :", err);
+        let msg = "Impossible d'accéder à la caméra.";
+        if (err.name === 'NotAllowedError') {
+            msg = "Accès à la caméra refusé. Autorisez-le dans les paramètres du navigateur.";
+        } else if (err.name === 'NotFoundError') {
+            msg = "Aucune caméra détectée sur cet appareil.";
+        } else if (err.name === 'NotReadableError') {
+            msg = "La caméra est déjà utilisée par une autre application.";
+        }
+        cameraError.textContent = msg;
+        cameraError.hidden = false;
+    }
+}
+
+function arreterCameraStream() {
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+    }
+    cameraVideo.srcObject = null;
+}
+
+function fermerCameraModal() {
+    arreterCameraStream();
+    cameraModal.classList.remove('open');
+}
+
+document.getElementById('camera-cancel').addEventListener('click', fermerCameraModal);
+
+cameraModal.addEventListener('click', (e) => {
+    // Ferme si clic sur le fond (en dehors du contenu)
+    if (e.target === cameraModal) fermerCameraModal();
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && cameraModal.classList.contains('open')) {
+        fermerCameraModal();
+    }
+});
+
+cameraSwitchBtn.addEventListener('click', async () => {
+    cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+    await demarrerCameraStream();
+});
+
+document.getElementById('camera-capture').addEventListener('click', () => {
+    if (!cameraStream) return;
+    const w = cameraVideo.videoWidth;
+    const h = cameraVideo.videoHeight;
+    if (!w || !h) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(cameraVideo, 0, 0, w, h);
+    canvas.toBlob((blob) => {
+        if (!blob) return;
+        const filename = `photo-${Date.now()}.jpg`;
+        const file = new File([blob], filename, { type: 'image/jpeg' });
+        // Réutilise le pipeline existant : on simule un input.files
+        handlePhotoUpload({ files: [file], value: '' });
+        fermerCameraModal();
+    }, 'image/jpeg', 0.92);
+});
+
+function rafraichirEtatBoutonPrincipal() {
+    if (btnMain.classList.contains('mode-stop') || btnMain.classList.contains('mode-recording')) {
+        return;
+    }
+    const aQuelqueChose = inputField.value.trim().length > 0 || selectedFile || pendingPhotos.size > 0;
+    if (aQuelqueChose) {
+        btnMain.classList.remove('mode-mic');
+        btnMain.classList.add('mode-send');
+        btnMain.setAttribute('data-tooltip', 'Envoyer');
+    } else {
+        btnMain.classList.remove('mode-send');
+        btnMain.classList.add('mode-mic');
+        btnMain.setAttribute('data-tooltip', 'Utiliser micro');
+    }
+}
+
+// Upload immédiat : la photo part vers le serveur dès la sélection.
+// L'utilisateur peut ensuite taper son message ("attache au chantier X")
+// et l'orchestrateur consommera `pending_photos` quand il créera la note.
+async function handlePhotoUpload(input) {
+    const fichier = input.files[0];
+    input.value = ""; // Reset pour permettre de re-sélectionner le même fichier
+    if (!fichier) return;
+
+    // Garde-fou MIME basique côté front (le back revérifie de toute façon)
+    if (!fichier.type.startsWith('image/')) {
+        ajouterBulle("Format non supporté pour une photo (image attendue).", 'assistant');
+        return;
+    }
+
+    // Crée la miniature immédiatement avec un placeholder local (FileReader),
+    // puis on upload en arrière-plan et on remplace le photo_id quand prêt.
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const thumb = document.createElement('div');
+    thumb.className = 'photo-thumb uploading';
+    thumb.dataset.photoId = tempId;
+    thumb.innerHTML = `
+        <img alt="${fichier.name}">
+        <button type="button" class="photo-remove" title="Retirer">
+            <i class="bi bi-x"></i>
+        </button>
+    `;
+    const img = thumb.querySelector('img');
+    const reader = new FileReader();
+    reader.onload = (e) => { img.src = e.target.result; };
+    reader.readAsDataURL(fichier);
+    thumb.querySelector('.photo-remove').addEventListener('click', () => retirerPhoto(thumb.dataset.photoId));
+
+    photoPreviewContainer.appendChild(thumb);
+    photoPreviewContainer.style.display = 'flex';
+    pendingPhotos.set(tempId, thumb);
+    rafraichirEtatBoutonPrincipal();
+
+    try {
+        const fd = new FormData();
+        fd.append('file', fichier);
+        const resp = await fetch("{% url 'chatbot_upload_photo' %}", {
+            method: 'POST',
+            headers: { 'X-CSRFToken': CSRF_TOKEN },
+            body: fd,
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+            // Échec : on retire la miniature et on prévient l'utilisateur
+            pendingPhotos.delete(tempId);
+            thumb.remove();
+            if (pendingPhotos.size === 0) photoPreviewContainer.style.display = 'none';
+            rafraichirEtatBoutonPrincipal();
+            ajouterBulle(data.error || "Échec du chargement de la photo.", 'assistant');
+            return;
+        }
+        // Succès : on remplace le tempId par le photo_id renvoyé par le serveur
+        pendingPhotos.delete(tempId);
+        pendingPhotos.set(data.photo_id, thumb);
+        thumb.dataset.photoId = data.photo_id;
+        thumb.classList.remove('uploading');
+    } catch (err) {
+        pendingPhotos.delete(tempId);
+        thumb.remove();
+        if (pendingPhotos.size === 0) photoPreviewContainer.style.display = 'none';
+        rafraichirEtatBoutonPrincipal();
+        ajouterBulle("Erreur de connexion lors de l'envoi de la photo.", 'assistant');
+    }
+}
+
+async function retirerPhoto(photoId) {
+    const thumb = pendingPhotos.get(photoId);
+    if (!thumb) return;
+    pendingPhotos.delete(photoId);
+    thumb.remove();
+    if (pendingPhotos.size === 0) photoPreviewContainer.style.display = 'none';
+    rafraichirEtatBoutonPrincipal();
+
+    // tempId = upload encore en cours, pas besoin d'appel serveur
+    if (photoId.startsWith('tmp-')) return;
+
+    try {
+        await fetch("{% url 'chatbot_remove_photo' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF_TOKEN,
+            },
+            body: JSON.stringify({ photo_id: photoId }),
+        });
+    } catch (_) { /* best-effort, le serveur cleanup à terme */ }
+}
+
+// Synchronise les miniatures avec la liste d'ids encore en attente côté
+// session, renvoyée par l'API à la fin de chaque message. Si le serveur a
+// consommé une photo (note créée), on retire la miniature correspondante.
+function synchroniserPhotosAttente(idsRestants) {
+    if (!Array.isArray(idsRestants)) return;
+    const setRestants = new Set(idsRestants);
+    for (const [photoId, thumb] of Array.from(pendingPhotos.entries())) {
+        // Les uploads en cours (tmp-*) n'ont pas encore d'id serveur :
+        // on les laisse tels quels (ils seront synchronisés au prochain tour).
+        if (photoId.startsWith('tmp-')) continue;
+        if (!setRestants.has(photoId)) {
+            pendingPhotos.delete(photoId);
+            thumb.remove();
+        }
+    }
+    if (pendingPhotos.size === 0) photoPreviewContainer.style.display = 'none';
+    rafraichirEtatBoutonPrincipal();
+}
+
+// --- AUTO-RESIZE du textarea + bascule micro/envoi ---
+inputField.addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 150) + 'px';
+
+    if (this.value.trim().length > 0 || selectedFile || pendingPhotos.size > 0) {
+        btnMain.classList.remove('mode-mic');
+        btnMain.classList.add('mode-send');
+        btnMain.setAttribute('data-tooltip', 'Envoyer');
+    } else {
+        btnMain.classList.remove('mode-send');
+        btnMain.classList.add('mode-mic');
+        btnMain.setAttribute('data-tooltip', 'Utiliser micro');
+    }
+});
+
+// --- CLIC SUR LE BOUTON PRINCIPAL (micro ou envoi) ---
+
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecording = false;
+let recordingStartTime = 0;
+let currentAbortController = null;
+
+
+btnMain.addEventListener('click', function() {
+    if (this.classList.contains('mode-stop')) {
+        stopperRequete();
+    }else if (this.classList.contains('mode-send')) {
+        envoyerMessage();
+    } else if (isRecording) {
+        stopperCapture();
+    } else {
+        lancerCaptureVocale();
+    }
+});
+
+async function lancerCaptureVocale() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+        // Vérifier que la piste audio est active
+        const track = stream.getAudioTracks()[0];
+        if (!track || track.muted || !track.enabled) {
+            stream.getTracks().forEach(t => t.stop());
+            ajouterBulle("Le microphone semble muet ou désactivé. Vérifiez vos paramètres.", 'assistant');
+            return;
+        }
+
+        audioChunks = [];
+
+        // Choisir un mimeType supporté par le navigateur
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : MediaRecorder.isTypeSupported('audio/webm')
+                ? 'audio/webm'
+                : MediaRecorder.isTypeSupported('audio/mp4')
+                    ? 'audio/mp4'
+                    : '';
+        const recorderOptions = mimeType ? { mimeType } : {};
+        mediaRecorder = new MediaRecorder(stream, recorderOptions);
+
+        mediaRecorder.ondataavailable = (event) => {
+            if (event.data && event.data.size > 0) {
+                audioChunks.push(event.data);
+            }
+        };
+
+        mediaRecorder.onstop = async () => {
+            // Arrêter toutes les pistes audio
+            stream.getTracks().forEach(t => t.stop());
+            const elapsed = Date.now() - recordingStartTime;
+
+            // Vérifier durée minimale
+            if (elapsed < 500 || audioChunks.length === 0) {
+                isRecording = false;
+                btnMain.classList.remove('mode-recording');
+                btnMain.classList.add('mode-mic');
+                btnMain.setAttribute('data-tooltip', 'Utiliser micro');
+                ajouterBulle("Enregistrement trop court. Maintenez plus longtemps.", 'assistant');
+                return;
+            }
+
+            const ext = mimeType.includes('mp4') ? 'capture.mp4' : 'capture.webm';
+            const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
+
+            console.log(`Audio blob: ${audioBlob.size} octets, chunks: ${audioChunks.length}, durée: ${elapsed}ms`);
+
+            isRecording = false;
+            btnMain.classList.remove('mode-recording');
+            btnMain.classList.add('mode-mic');
+            btnMain.setAttribute('data-tooltip', 'Utiliser micro');
+
+            // Vérifier que le blob contient de vraies données audio (> header seul)
+            if (audioBlob.size < 1000) {
+                ajouterBulle("L'enregistrement est vide. Vérifiez que votre microphone fonctionne dans les réglages système.", 'assistant');
+                return;
+            }
+
+            envoyerAudioAuServeur(audioBlob, ext);
+        };
+
+        // Démarrer sans timeslice — toutes les données collectées en un bloc à l'arrêt
+        mediaRecorder.start();
+        recordingStartTime = Date.now();
+        isRecording = true;
+        // Feedback visuel : bouton carré stop rouge pulsant
+        btnMain.classList.remove('mode-mic');
+        btnMain.classList.add('mode-recording');
+        btnMain.setAttribute('data-tooltip', 'Arrêter l\'enregistrement');
+    } catch (err) {
+        console.error("Erreur accès micro :", err);
+        ajouterBulle("Impossible d'accéder au microphone.", 'assistant');
+    }
+}
+
+function stopperCapture() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        // Forcer l'émission des données accumulées avant l'arrêt
+        mediaRecorder.requestData();
+        mediaRecorder.stop();
+    }
+}
+
+async function envoyerAudioAuServeur(blob, filename = 'capture.webm') {
+    // Empêche un envoi concurrent si une requête est déjà en cours
+    if (currentAbortController) return;
+
+    ajouterLoading("Transcription de ton message");
+
+    // Bascule en mode "stop" pour permettre l'annulation
+    btnMain.classList.remove('mode-send', 'mode-mic');
+    btnMain.classList.add('mode-stop');
+    btnMain.setAttribute('data-tooltip', 'Annuler');
+    btnMain.disabled = false;
+
+    currentAbortController = new AbortController();
+
+    try {
+        const formData = new FormData();
+        formData.append('audio_file', blob, filename);
+
+        const response = await fetch("{% url 'transcribe_audio' %}", {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-CSRFToken': CSRF_TOKEN },
+            signal: currentAbortController.signal,
+        });
+
+        const data = await response.json();
+        currentAbortController = null;
+        retirerLoading();
+
+        if (!response.ok) {
+            ajouterBulle(data.error || "Erreur lors de la transcription.", 'assistant');
+            resetBouton();
+        } else if (data.text) {
+            inputField.value = data.text;
+            // Déclencher l'event input pour basculer en mode-send
+            inputField.dispatchEvent(new Event('input'));
+            // envoyerMessage() reprend la main : il remettra le bouton en mode-stop
+            envoyerMessage();
+        } else {
+            ajouterBulle("Aucune parole détectée. Réessayez.", 'assistant');
+            resetBouton();
+        }
+    } catch (err) {
+        currentAbortController = null;
+        retirerLoading();
+        if (err.name !== 'AbortError') {
+            ajouterBulle("Erreur lors de la transcription.", 'assistant');
+        }
+        resetBouton();
+    }
+}
+
+// --- SUGGESTIONS RAPIDES ---
+// Quand on clique sur un bouton suggestion, on envoie son texte
+function envoyerSuggestion(btn) {
+    inputField.value = btn.textContent;
+    envoyerMessage();
+}
+
+// --- Stopper une requête en cours ---
+// L'abort déclenche une AbortError dans le fetch en cours ; le bloc finally
+// de l'appelant (envoyerMessage / envoyerAudioAuServeur) se charge du nettoyage.
+function stopperRequete() {
+    if (currentAbortController) {
+        currentAbortController.abort();
+    }
+}
+
+function resetBouton() {
+    btnMain.classList.remove('mode-stop', 'mode-send', 'mode-mic');
+    if (inputField.value.trim() !== "" || selectedFile || pendingPhotos.size > 0) {
+        btnMain.classList.add('mode-send');
+        btnMain.setAttribute('data-tooltip', 'Envoyer');
+    } else {
+        btnMain.classList.add('mode-mic');
+        btnMain.setAttribute('data-tooltip', 'Utiliser micro');
+    }
+    btnMain.disabled = false;
+}
+
+
+// --- RESET (nouvelle conversation) ---
+document.getElementById('btn-reset').addEventListener('click', async function() {
+    // Appel à /chatbot/reset/ pour vider la session
+    await fetch("{% url 'chatbot_reset' %}", {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': CSRF_TOKEN,
+        },
+    });
+
+    // Vider les messages affichés
+    messagesDiv.innerHTML = '';
+
+    // Ré-afficher le message d'accueil
+    if (welcomeMsg) {
+        welcomeMsg.style.display = '';
+        messagesDiv.appendChild(welcomeMsg);
+    }
+
+});
+</script>
+
+{% endblock %}

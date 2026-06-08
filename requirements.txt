@@ -1,0 +1,32 @@
+# =============================================================
+# Dépendances du chatbot RAG (démo anonymisée).
+# Versions alignées sur le projet d'origine.
+# =============================================================
+
+# --- Framework backend ---
+Django==5.1.1
+
+# --- LLM / OpenAI ---
+openai>=1.0.0
+langchain-openai==1.2.1
+
+# --- RAG : base vectorielle + embeddings + reranker ---
+langchain==1.2.14
+langchain-chroma==1.1.0
+langchain-huggingface==1.2.1
+chromadb==1.5.5
+sentence-transformers==5.3.0
+
+# --- Parsing PDF (chunking sémantique) ---
+docling==2.84.0
+PyPDF2==3.0.1
+
+# --- Speech-To-Text ---
+faster-whisper==1.2.1
+
+# --- Évaluation RAGAS ---
+ragas==0.4.3
+datasets==4.8.5
+
+# --- Schémas d'architecture (tools/generer_schemas_*.py) ---
+matplotlib>=3.8.0

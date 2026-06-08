@@ -1,0 +1,3 @@
+{"id": "Q001", "question": "Quel est le montant HT du devis DEV-2025-0042 ?", "ground_truth": "Le devis DEV-2025-0042 a un montant total HT de 1 850,00 euros.", "category": "factuelle", "difficulty": "easy", "devis_id": 42, "societe_id": 1}
+{"id": "Q002", "question": "Quelle prestation a été commandée par Société Exemple SARL ?", "ground_truth": "Une prestation de taille de haies sur 120 mètres linéaires.", "category": "factuelle", "difficulty": "easy", "devis_id": 42, "societe_id": 1}
+{"id": "Q003", "question": "Quelle est la météo prévue demain à Paris ?", "ground_truth": "Cette information n'est pas disponible dans les documents indexés.", "category": "hors_scope", "difficulty": "easy"}
