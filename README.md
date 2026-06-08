@@ -70,6 +70,7 @@ flowchart TB
     class MR routing
     class OPENAI external
     class TOOLS,RAG ai
+```
 
 **Pipeline** : Audio → Whisper (STT) → texte → Vue Django → Orchestrateur (↔ Historique, ↔ Router d'intention) → Model Routing → OpenAI ⇄ Outils / RAG (boucle tool-call) → Streaming → Navigateur
 
